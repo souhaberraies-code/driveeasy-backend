@@ -1,0 +1,16 @@
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\ClientServiceApplication.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\config\RestClientConfig.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\controller\ClientController.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\dto\CategorieUpdateDTO.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\dto\ClientRequestDTO.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\dto\ClientResponseDTO.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\dto\EligibiliteResponseDTO.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\exception\ConflictException.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\exception\ErrorResponse.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\exception\GlobalExceptionHandler.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\exception\ResourceNotFoundException.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\init\DataInitializer.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\model\CategorieClient.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\model\Client.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\repository\ClientRepository.java
+C:\Users\souha\OneDrive\Desktop\driveeasy-backend\client-service\src\main\java\com\driveeasy\client\service\ClientService.java

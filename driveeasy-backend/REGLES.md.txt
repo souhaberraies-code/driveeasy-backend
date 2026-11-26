@@ -1,0 +1,52 @@
+# Règles du projet DriveEasy (backend)
+
+## Versions à utiliser
+- Java 17 (propriété Maven : <java.version>17</java.version>)
+- Maven 3.9.16
+- Spring Boot 3.5.x (dernière version 3.5 stable)
+- Spring Cloud : la version compatible avec Spring Boot 3.5 (2025.0.x)
+- Ne pas utiliser Spring Boot 4.x
+
+## Contraintes du projet
+- Projet étudiant individuel : le code doit rester simple et lisible
+- AUCUNE base de données (ni H2, ni MySQL, ni JPA). Les données sont
+  stockées uniquement en mémoire (ConcurrentHashMap ou List) et chargées
+  au démarrage avec quelques exemples (CommandLineRunner)
+- Architecture en couches : Controller -> Service -> Repository
+- Entités séparées des DTO (objets échangés par l'API)
+- Gestion des erreurs avec @RestControllerAdvice
+- Codes HTTP corrects : 200, 201, 204, 400, 404, 409, 500
+- Validation des données avec Jakarta Validation (@NotNull, @Positive...)
+- Spring Boot Actuator (health, info) dans chaque service
+
+## Architecture et ports
+- service-registry (Eureka Server) : 8761
+- config-server : 8888 (lit les fichiers dans le dépôt config-repo)
+- vehicule-service : 8081
+- client-service : 8082
+- location-service : 8083
+- api-gateway : 8080 (routes lb:// avec StripPrefix=1, CORS pour
+  http://localhost:4200, et un filtre personnalisé)
+- Zipkin : 9411 (Docker), probabilité d'échantillonnage = 1.0
+- Tous les services s'enregistrent dans Eureka
+- Les services importent leur configuration avec
+  spring.config.import=configserver:http://localhost:8888
+- Dans le config-repo : un fichier par service (vehicule-service.yml, etc.)
+  avec le port, Eureka, Zipkin et les propriétés métier
+
+## Façon de travailler
+- Crée les projets Maven toi-même (pom.xml, dossiers, classes).
+  N'utilise pas curl vers start.spring.io
+- Travaille un module à la fois, dans cet ordre : service-registry,
+  config-server, vehicule-service, client-service, location-service,
+  api-gateway
+- Avant d'écrire du code, montre-moi ton plan et attends mon accord
+- Commente le code en français quand c'est utile et explique les choix
+- Respecte les conventions de nommage Java
+- Ne lance jamais Docker, git push ou une suppression de fichiers
+  sans me demander
+- À la fin de chaque module, donne-moi la commande pour le lancer et
+  les URLs à tester dans Postman
+
+## Frontend
+- Ne pas créer de frontend Angular (partie bonus, non demandée)

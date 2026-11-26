@@ -1,0 +1,166 @@
+# Cahier des charges : Plateforme de location de véhicules « DriveEasy »
+
+Projet individuel, Licence Informatique et Multimédia (LIM3 B/C), SESAME.
+Enseignant : Karim Ben Romdhane. Validation : jeudi 19-11-2026.
+Ce document ne couvre que la partie BACKEND (le frontend Angular est un bonus non demandé ici).
+
+## 1. Contexte
+
+La société DriveEasy loue des voitures de courte et moyenne durée. Elle veut remplacer son application monolithique par une plateforme moderne reposant sur une **architecture microservices** (Spring Boot / Spring Cloud). Les agences doivent gérer le parc de véhicules, les clients et le cycle complet des locations (réservation, départ, retour, facturation simplifiée).
+
+### Objectifs métier
+- Gérer le parc automobile (caractéristiques, statut de disponibilité, kilométrage).
+- Gérer les clients et la validité de leurs documents (permis de conduire).
+- Gérer le cycle de vie d'une location : réservation, départ, retour, annulation.
+- Calculer automatiquement le prix d'une location (tarif journalier, remises, pénalités de retard).
+- Fournir des indicateurs : taux d'occupation du parc, chiffre d'affaires, véhicules les plus loués.
+
+### Technologies imposées
+Java 21, Spring Boot 3.x, Spring Cloud, Eureka, Spring Cloud Config, Spring Cloud Gateway, Zipkin.
+
+## 2. Architecture cible
+
+Tout passe par l'API Gateway : aucun accès direct aux microservices depuis l'extérieur.
+
+| Composant | Technologie | Port conseillé | Rôle |
+|---|---|---|---|
+| Service Registry | Spring Cloud Netflix Eureka Server | 8761 | Annuaire des services : enregistrement et découverte dynamique |
+| Config Server | Spring Cloud Config Server | 8888 | Configuration centralisée, externalisée dans un dépôt Git |
+| vehicule-service | Spring Boot (Web) | 8081 | Gère le parc automobile, les catégories et la disponibilité des véhicules |
+| client-service | Spring Boot (Web) | 8082 | Gère les clients, leur identité et la validité du permis |
+| location-service | Spring Boot (Web) | 8083 | Gère le cycle de vie des locations et orchestre les appels vers vehicule-service et client-service |
+| API Gateway | Spring Cloud Gateway | 8080 | Point d'entrée unique, routage, CORS, filtres |
+| Zipkin | Zipkin (Docker) | 9411 | Traçage distribué des requêtes entre services |
+
+Ordre de démarrage recommandé : Service Registry, Config Server, microservices métier, API Gateway. Zipkin peut être lancé à tout moment via Docker.
+
+## 3. Exigences techniques backend
+
+### 3.1 Service Registry (Eureka Server)
+- Application Spring Boot annotée `@EnableEurekaServer`, port 8761.
+- Désactiver l'auto-enregistrement : `register-with-eureka=false` et `fetch-registry=false`.
+- Tous les autres composants (microservices, gateway) doivent s'y enregistrer (une capture du tableau de bord Eureka montrant toutes les instances est exigée dans le rapport).
+
+### 3.2 Serveur de configuration (Spring Cloud Config)
+- Application Config Server annotée `@EnableConfigServer`, qui contient les fichiers de configuration de chaque service.
+- Un fichier par service, par exemple `vehicule-service.yml`, `client-service.yml`, etc.
+- Les services clients importent leur configuration avec `spring.config.import=configserver:http://localhost:8888`.
+- Propriétés à externaliser au minimum : port, paramètres Eureka, paramètres Zipkin, propriétés métier. (Pas de datasource : les bases de données sont interdites, voir 3.3.)
+- La configuration doit être externalisée dans un dépôt Git (GitHub), avec gestion de profils.
+
+### 3.3 Microservices métier (3 services)
+- Architecture en couches : Controller, Repository, avec séparation claire entre les entités et les objets échangés (DTO).
+- Les données sont chargées UNIQUEMENT en RAM. L'utilisation d'une base de données est STRICTEMENT INTERDITE.
+- Codes HTTP corrects : 200, 201, 204, 400, 404, 409, 500.
+- Exposition de Spring Boot Actuator (health, info) et enregistrement auprès d'Eureka.
+- Validation des données et gestion des exceptions.
+
+### 3.4 API Gateway (Spring Cloud Gateway)
+- Point d'entrée unique sur le port 8080, enregistré dans Eureka, avec load balancing (URI de type `lb://nom-du-service`).
+- Configuration CORS pour autoriser l'origine `http://localhost:4200`.
+- Un filtre personnalisé (exigé par le barème).
+- Routes à définir :
+
+| Chemin exposé | Service cible | Filtre |
+|---|---|---|
+| /api/vehicules/** | vehicule-service | StripPrefix=1 |
+| /api/clients/** | client-service | StripPrefix=1 |
+| /api/locations/** | location-service | StripPrefix=1 |
+
+### 3.5 Monitoring (Zipkin)
+- Lancement de Zipkin via Docker (image `openzipkin/zipkin`) sur le port 9411.
+- Intégration dans TOUS les services, avec une probabilité d'échantillonnage de 1.0 en développement.
+- Au moins une requête doit traverser gateway, service, autre service (pour l'analyse des temps de réponse).
+
+## 4. Spécifications fonctionnelles des microservices
+
+### 4.1 vehicule-service (port 8081)
+
+**Entité Vehicule** : id, immatriculation (unique), marque, modele, annee, couleur, carburant (enum), boite (enum), nbPlaces, kilometrage, prixJournalier (BigDecimal), statut (enum : DISPONIBLE, LOUE, MAINTENANCE), imageUrl.
+
+**API REST**
+
+| Méthode | URI | Description |
+|---|---|---|
+| GET | /vehicules | Liste, filtres : catégorie, carburant, statut, prix max |
+| GET | /vehicules/{id} | Détail d'un véhicule |
+| POST | /vehicules | Ajout d'un véhicule |
+| PUT | /vehicules/{id} | Modification d'un véhicule |
+| DELETE | /vehicules/{id} | Suppression (refusée si véhicule loué) |
+| PATCH | /vehicules/{id}/statut | Changement de statut (utilisé par location-service) |
+| GET | /vehicules/disponibles | Véhicules disponibles pour une période (dateDebut, dateFin) |
+
+**Règles de gestion**
+- L'immatriculation est unique (erreur 409 sinon).
+- Un véhicule en MAINTENANCE ou LOUE ne peut pas être réservé.
+- Le prix journalier doit être strictement positif ; l'année doit être cohérente (inférieure ou égale à l'année courante).
+
+### 4.2 client-service (port 8082)
+
+**Entité Client** : id, cin (unique), nom, prenom, dateNaissance, email (unique), telephone, adresse, numeroPermis (unique), dateExpirationPermis, categorieClient (enum : STANDARD, FIDELE, VIP), dateInscription.
+
+**API REST**
+
+| Méthode | URI | Description |
+|---|---|---|
+| GET | /clients | Recherche par nom / CIN / email |
+| GET | /clients/{id} | Détail d'un client |
+| POST | /clients | Création d'un client |
+| PUT | /clients/{id} | Modification d'un client |
+| DELETE | /clients/{id} | Suppression (refusée si location active) |
+| GET | /clients/{id}/eligibilite | Retourne si le client peut louer (âge >= 21 ans, permis valide) |
+| PATCH | /clients/{id}/categorie | Mise à jour de la catégorie de fidélité |
+
+**Règles de gestion**
+- Un client doit avoir au moins 21 ans et un permis non expiré pour être éligible.
+- CIN, email et numéro de permis sont uniques.
+- Un client passe automatiquement en catégorie FIDELE après 5 locations terminées, VIP après 15 (mise à jour pilotée par location-service).
+
+### 4.3 location-service (port 8083)
+
+**Entité Location** : id, clientId, vehiculeId, dateDebut, dateFinPrevue, dateRetourEffectif, kmDepart, kmRetour, prixJournalierApplique, montantTotal, penalite, statut (enum : RESERVEE, EN_COURS, TERMINEE, ANNULEE), dateCreation.
+
+**API REST**
+
+| Méthode | URI | Description |
+|---|---|---|
+| GET | /locations | Liste paginée, filtres : statut, client, véhicule, période |
+| GET | /locations/{id} | Détail enrichi (client + véhicule agrégés) |
+| POST | /locations | Création d'une réservation (vérifications métier) |
+| POST | /locations/simulation | Simulation du prix sans création |
+| PATCH | /locations/{id}/depart | Démarrage de la location (statut EN_COURS) |
+| PATCH | /locations/{id}/retour | Retour du véhicule : kmRetour, calcul final et pénalités |
+| PATCH | /locations/{id}/annulation | Annulation d'une réservation |
+| GET | /locations/statistiques | CA, taux d'occupation, top véhicules |
+
+**Règles de gestion**
+- Avant création : le client doit être éligible et le véhicule disponible sur la période (appels inter-services).
+- Prix = nombre de jours x prix journalier x coefficient catégorie - remise fidélité (FIDELE : 5 %, VIP : 10 %).
+- Pénalité de retard : 1,5 x prix journalier par jour de retard.
+- Au départ, le véhicule passe à LOUE ; au retour, il repasse à DISPONIBLE (appel PATCH vers vehicule-service).
+- En cas d'échec d'un appel inter-services, la transaction doit rester cohérente (compensation ou annulation de la réservation).
+
+### 4.4 Communication inter-services
+- location-service vers client-service : contrôle de l'éligibilité (`GET /clients/{id}/eligibilite`) et mise à jour de la catégorie de fidélité.
+- location-service vers vehicule-service : vérification de disponibilité, récupération du tarif et mise à jour du statut du véhicule (`PATCH /vehicules/{id}/statut`).
+
+## 5. Livrables (partie backend)
+
+**Dépôt GitHub `driveeasy-backend`** (public, ou privé avec accès donné à l'enseignant) contenant : service-registry, config-server, vehicule-service, client-service, location-service, api-gateway, docker-compose.yml (Zipkin), README.md.
+
+Le README doit contenir : description du projet, prérequis, instructions d'installation et de lancement pas à pas, ports utilisés, jeux de données, captures d'écran.
+
+**Règles générales**
+- Le code doit être propre, commenté lorsque nécessaire, et respecter les conventions de nommage Java.
+- Le projet doit pouvoir être démarré sur une machine vierge disposant de JDK 21, Maven et Docker. Un projet non exécutable en suivant le README est sévèrement noté.
+
+## 6. Barème (sur 20)
+
+| Critère | Détail | Points |
+|---|---|---|
+| Service Registry et Config Server | Fonctionnement, enregistrement de tous les services, configuration externalisée sur GitHub, profils | 4 |
+| Microservices (x3) | Respect des spécifications, règles de gestion, validation, gestion des exceptions, communication inter-services | 6 |
+| API Gateway | Routage, load balancing, CORS, filtre personnalisé | 2 |
+| Monitoring Zipkin | Intégration dans tous les services, traces exploitables et analysées | 2 |
+| Rapport | Complétude, clarté, qualité des schémas et des captures | 6 |
+| Total | | 20 |

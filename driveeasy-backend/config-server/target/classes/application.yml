@@ -1,0 +1,42 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  cloud:
+    config:
+      server:
+        git:
+          # Pointe vers le dépôt Git local config-repo (démarrage depuis config-server/ ou surcharge via CONFIG_REPO_PATH)
+          uri: file:///${CONFIG_REPO_PATH:${user.dir}/../config-repo}
+          default-label: main
+          clone-on-start: true
+
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  info:
+    env:
+      enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+
+info:
+  app:
+    name: config-server
+    description: Serveur de configuration centralisée DriveEasy
